@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HBT Browser — Binary HTML Viewer</title>
+  <style>
+    :root {
+      --bg-app: #f8fafc;
+      --bg-panel: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --success: #16a34a;
+      --error: #dc2626;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font-sans);
+      background: var(--bg-app);
+      color: var(--text-main);
+      overflow: hidden;
+    }
+
+    .browser-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Browser Chrome / Address Bar */
+    .browser-bar {
+      height: 54px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14.5px;
+      white-space: nowrap;
+    }
+
+    .address-box {
+      flex: 1;
+      height: 34px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      overflow: hidden;
+    }
+
+    .address-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .header-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: var(--text-main);
+      flex-shrink: 0;
+    }
+
+    .header-badge.valid {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .header-badge.invalid {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .btn {
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      background: var(--bg-subtle);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Hidden Native File Input */
+    #fileInput {
+      display: none;
+    }
+
+    /* Main Viewport Container */
+    .viewport-area {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+      background: #ffffff;
+    }
+
+    /* Embedded Browser Frame */
+    iframe#renderFrame {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #ffffff;
+    }
+
+    /* Optional Collapsible HTML Source Drawer */
+    .source-drawer {
+      width: 42%;
+      max-width: 560px;
+      border-left: 1px solid var(--border);
+      background: var(--bg-app);
+      display: none;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .source-drawer.open {
+      display: flex;
+    }
+
+    .drawer-header {
+      height: 36px;
+      padding: 0 12px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    pre#htmlSourceBox {
+      flex: 1;
+      padding: 12px;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--text-main);
+      background: #ffffff;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Status Footer */
+    .statusbar {
+      height: 28px;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="browser-shell">
+    <!-- Top Browser Toolbar -->
+    <header class="browser-bar">
+      <div class="brand">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="2" y1="12" x2="22" y2="12"></line>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+        </svg>
+        <span>HBT Browser</span>
+      </div>
+
+      <!-- Hidden File Input & Dedicated Load Button -->
+      <input type="file" id="fileInput" accept=".hbt,.bin,application/octet-stream" />
+      <button class="btn btn-primary" id="loadFileBtn">
+        &#128194; Load Binary File
+      </button>
+
+      <div class="address-box">
+        <span class="address-text" id="addressText">hbt://waiting-for-binary-file</span>
+        <span class="header-badge" id="headerBadge">No file loaded</span>
+      </div>
+
+      <button class="btn" id="toggleSourceBtn" disabled>
+        &lt;/&gt; View HTML
+      </button>
+    </header>
+
+    <!-- Same-Document Frame + Optional Decoded Source Drawer -->
+    <main class="viewport-area">
+      <iframe
+        id="renderFrame"
+        title="Decoded Binary HTML Frame"
+        sandbox="allow-scripts allow-forms"
+      ></iframe>
+
+      <aside class="source-drawer" id="sourceDrawer">
+        <div class="drawer-header">
+          <span>Converted HTML Text</span>
+          <button class="btn" id="copyHtmlBtn" style="height:24px;padding:0 8px;font-size:11px;">
+            Copy
+          </button>
+        </div>
+        <pre id="htmlSourceBox"></pre>
+      </aside>
+    </main>
+
+    <!-- Status Bar -->
+    <footer class="statusbar">
+      <span id="statusLeft">Ready — Load an .hbt binary tree file to render it in the frame above.</span>
+      <span id="statusRight">Expected Header: "HTML" + uint32(1)</span>
+    </footer>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const loadFileBtn = document.getElementById("loadFileBtn");
+    const renderFrame = document.getElementById("renderFrame");
+    const addressText = document.getElementById("addressText");
+    const headerBadge = document.getElementById("headerBadge");
+    const toggleSourceBtn = document.getElementById("toggleSourceBtn");
+    const sourceDrawer = document.getElementById("sourceDrawer");
+    const htmlSourceBox = document.getElementById("htmlSourceBox");
+    const copyHtmlBtn = document.getElementById("copyHtmlBtn");
+    const statusLeft = document.getElementById("statusLeft");
+    const statusRight = document.getElementById("statusRight");
+
+    let currentHtmlText = "";
+
+    const VOID_TAGS = new Set([
+      "area", "base", "br", "col", "embed", "hr", "img",
+      "input", "link", "meta", "param", "source", "track", "wbr"
+    ]);
+
+    const RAW_TEXT_TAGS = new Set(["script", "style"]);
+
+    // Initial welcome page inside the frame
+    renderFrame.srcdoc = `<!DOCTYPE html>
+<html>
+  <head>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        display: grid;
+        place-items: center;
+        height: 100vh;
+        margin: 0;
+        color: #475569;
+        background: #ffffff;
+      }
+      .empty-state {
+        text-align: center;
+        max-width: 420px;
+        padding: 28px;
+        border: 1px dashed #cbd5e1;
+        border-radius: 12px;
+        background: #f8fafc;
+      }
+      h2 { margin: 0 0 8px; color: #0f172a; font-size: 18px; }
+      p { margin: 0; font-size: 13.5px; line-height: 1.5; }
+      code {
+        background: #e2e8f0;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="empty-state">
+      <h2>No Binary File Loaded</h2>
+      <p>Click <strong>Load Binary File</strong> above to select an <code>.hbt</code> file. It will be decoded from binary tree format back into HTML and rendered inside this frame.</p>
+    </div>
+  </body>
+</html>`;
+
+    // =========================================================================
+    // 1. Binary Deserializer ("HTML" + uint32(1) + Binary Tree Nodes)
+    // =========================================================================
+    function parseBinaryTreeBuffer(arrayBuffer) {
+      if (arrayBuffer.byteLength < 12) {
+        throw new Error("File is too small to contain a valid HBT header.");
+      }
+
+      const view = new DataView(arrayBuffer);
+      const bytes = new Uint8Array(arrayBuffer);
+      const decoder = new TextDecoder("utf-8");
+      let offset = 0;
+
+      // 1. Verify "HTML" signature (bytes 0..3)
+      const signature = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+      offset += 4;
+      if (signature !== "HTML") {
+        throw new Error(`Invalid file signature "${signature}". Expected "HTML".`);
+      }
+
+      // 2. Verify 32-bit integer version === 1 (bytes 4..7, little-endian)
+      const version = view.getUint32(offset, true);
+      offset += 4;
+      if (version !== 1) {
+        throw new Error(`Unsupported format version ${version}. Expected 1.`);
+      }
+
+      // 3. Read total node count
+      const nodeCount = view.getUint32(offset, true);
+      offset += 4;
+
+      const nodeMap = new Map();
+      const orderedNodes = [];
+
+      for (let i = 0; i < nodeCount; i++) {
+        const id = view.getUint32(offset, true);
+        offset += 4;
+
+        const typeCode = view.getUint8(offset);
+        offset += 1;
+
+        const leftId = view.getInt32(offset, true);
+        offset += 4;
+
+        const rightId = view.getInt32(offset, true);
+        offset += 4;
+
+        const tagLen = view.getUint16(offset, true);
+        offset += 2;
+        const tag = decoder.decode(bytes.subarray(offset, offset + tagLen));
+        offset += tagLen;
+
+        const textLen = view.getUint32(offset, true);
+        offset += 4;
+        const text = decoder.decode(bytes.subarray(offset, offset + textLen));
+        offset += textLen;
+
+        const attrCount = view.getUint16(offset, true);
+        offset += 2;
+
+        const attributes = {};
+        for (let a = 0; a < attrCount; a++) {
+          const kLen = view.getUint16(offset, true);
+          offset += 2;
+          const key = decoder.decode(bytes.subarray(offset, offset + kLen));
+          offset += kLen;
+
+          const vLen = view.getUint16(offset, true);
+          offset += 2;
+          const val = decoder.decode(bytes.subarray(offset, offset + vLen));
+          offset += vLen;
+
+          attributes[key] = val;
+        }
+
+        const node = {
+          id,
+          type: typeCode === 1 ? "element" : "text",
+          tag,
+          text,
+          attributes,
+          leftId,
+          rightId,
+          left: null,
+          right: null
+        };
+
+        nodeMap.set(id, node);
+        orderedNodes.push(node);
+      }
+
+      // Link Left-Child and Right-Sibling pointers
+      for (const node of orderedNodes) {
+        if (node.leftId !== -1) {
+          node.left = nodeMap.get(node.leftId) || null;
+        }
+        if (node.rightId !== -1) {
+          node.right = nodeMap.get(node.rightId) || null;
+        }
+      }
+
+      const root = nodeMap.get(0) || orderedNodes[0] || null;
+      return { signature, version, nodeCount, root };
+    }
+
+    // =========================================================================
+    // 2. Binary Tree -> HTML Text Converter
+    // =========================================================================
+    function escapeText(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function escapeAttr(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function binaryTreeToHtml(root) {
+      if (!root) return "";
+
+      function renderNode(node, depth) {
+        const pad = "  ".repeat(depth);
+
+        if (node.type === "text" || node.tag === "#text") {
+          return `${pad}${escapeText(node.text)}`;
+        }
+
+        // Format attributes
+        const attrEntries = Object.entries(node.attributes || {});
+        const attrStr = attrEntries.length
+          ? " " + attrEntries.map(([k, v]) => `${k}="${escapeAttr(v)}"`).join(" ")
+          : "";
+
+        // Void HTML elements (e.g., <img>, <input>, <br>)
+        if (VOID_TAGS.has(node.tag)) {
+          return `${pad}<${node.tag}${attrStr} />`;
+        }
+
+        // Gather all child nodes via left (firstChild) -> right (nextSibling)
+        const children = [];
+        let child = node.left;
+        while (child) {
+          children.push(child);
+          child = child.right;
+        }
+
+        const isRaw = RAW_TEXT_TAGS.has(node.tag);
+        const formattedText = node.text
+          ? (isRaw ? node.text : escapeText(node.text))
+          : "";
+
+        if (children.length === 0) {
+          return `${pad}<${node.tag}${attrStr}>${formattedText}</${node.tag}>`;
+        }
+
+        const innerParts = [];
+        if (formattedText) {
+          innerParts.push(`${"  ".repeat(depth + 1)}${formattedText}`);
+        }
+        for (const c of children) {
+          innerParts.push(renderNode(c, depth + 1));
+        }
+
+        return `${pad}<${node.tag}${attrStr}>\n${innerParts.join("\n")}\n${pad}</${node.tag}>`;
+      }
+
+      return `<!DOCTYPE html>\n${renderNode(root, 0)}`;
+    }
+
+    // =========================================================================
+    // 3. UI & File Loading Events
+    // =========================================================================
+    loadFileBtn.addEventListener("click", () => {
+      fileInput.value = ""; // Allow reloading the same file
+      fileInput.click();
+    });
+
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const parsed = parseBinaryTreeBuffer(buffer);
+        const htmlText = binaryTreeToHtml(parsed.root);
+
+        currentHtmlText = htmlText;
+
+        // Render reconstructed HTML directly inside the same-document iframe
+        renderFrame.srcdoc = htmlText;
+
+        // Update browser chrome & source drawer
+        addressText.textContent = `hbt://${file.name}`;
+        headerBadge.textContent = `Verified: "${parsed.signature}" v${parsed.version}`;
+        headerBadge.className = "header-badge valid";
+
+        htmlSourceBox.textContent = htmlText;
+        toggleSourceBtn.disabled = false;
+
+        statusLeft.textContent = `Loaded "${file.name}" (${buffer.byteLength} bytes, ${parsed.nodeCount} binary nodes)`;
+        statusRight.textContent = `HTML Output: ${htmlText.length} chars`;
+      } catch (err) {
+        headerBadge.textContent = "Invalid Binary";
+        headerBadge.className = "header-badge invalid";
+        addressText.textContent = `hbt://${file.name}`;
+        statusLeft.textContent = `Error: ${err.message}`;
+
+        renderFrame.srcdoc = `<!DOCTYPE html>
+<html>
+  <body style="font-family:sans-serif;padding:32px;color:#991b1b;background:#fef2f2;">
+    <h3>Failed to Load Binary File</h3>
+    <p>${escapeText(err.message)}</p>
+  </body>
+</html>`;
+      }
+    });
+
+    toggleSourceBtn.addEventListener("click", () => {
+      sourceDrawer.classList.toggle("open");
+    });
+
+    copyHtmlBtn.addEventListener("click", async () => {
+      if (!currentHtmlText) return;
+      await navigator.clipboard.writeText(currentHtmlText);
+      const prev = copyHtmlBtn.textContent;
+      copyHtmlBtn.textContent = "Copied!";
+      setTimeout(() => (copyHtmlBtn.textContent = prev), 1200);
+    });
+  </script>
+</body>
+</html>
